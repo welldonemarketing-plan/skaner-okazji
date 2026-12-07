@@ -68,23 +68,37 @@ def analyze(df):
     chg = (last - prev) / prev * 100
     sig, score = [], 0
 
-    hi20, lo20 = h.iloc[-21:-1].max(), l.iloc[-21:-1].min()
-    if last > hi20:
-        sig.append("🟢 wybicie w górę z 20 świec"); score += 3
-    elif last < lo20:
-        sig.append("🔴 wybicie w dół z 20 świec"); score += 3
-
     a = atr(df).iloc[-2]
+    has_vol = v.iloc[-21:].gt(0).sum() >= 15          # FX w Yahoo nie ma wolumenu
+    av = v.iloc[-21:-1].mean() if has_vol else 0
+    vr = v.iloc[-1] / av if av > 0 else 0               # wolumen ostatniej świecy / średnia 20
+    vol_used = False
+
+    hi20, lo20 = h.iloc[-21:-1].max(), l.iloc[-21:-1].min()
+    if last > hi20 or last < lo20:
+        up = last > hi20
+        arrow, word = ("🟢", "w górę") if up else ("🔴", "w dół")
+        if has_vol:
+            if vr >= 1.5:
+                sig.append(f"{arrow} wybicie {word} z 20 świec, potwierdzone wolumenem ×{vr:.1f}"); score += 5
+                vol_used = True
+            else:
+                sig.append(f"{arrow} wybicie {word} bez wolumenu (×{vr:.1f}) - słabe"); score += 1
+        else:
+            body = abs(last - df["Open"].iloc[-1])
+            if a and body >= a:
+                sig.append(f"{arrow} wybicie {word} z 20 świec, silna świeca (brak danych o wolumenie)"); score += 3
+            else:
+                sig.append(f"{arrow} wybicie {word}, słaba świeca (brak danych o wolumenie)"); score += 1
+
     move = abs(last - prev)
     if a and move > 2 * a:
         big = move > 3 * a
         sig.append(f"{'🟢' if chg > 0 else '🔴'} {'bardzo duży' if big else 'duży'} ruch ({move / a:.1f}× ATR)")
         score += 3 if big else 2
 
-    if v.iloc[-1] > 0 and len(v) > 21:
-        av = v.iloc[-21:-1].mean()
-        if av > 0 and v.iloc[-1] > 2 * av:
-            sig.append(f"📊 wolumen ×{v.iloc[-1] / av:.1f}"); score += 2
+    if has_vol and not vol_used and vr > 2:
+        sig.append(f"📊 wolumen ×{vr:.1f}"); score += 2
 
     r = rsi(c).iloc[-1]
     if r < 30:
@@ -111,6 +125,17 @@ def analyze(df):
 
 
 # ---------- dane ----------
+DUR = {"15m": pd.Timedelta(minutes=15), "1h": pd.Timedelta(hours=1), "4h": pd.Timedelta(hours=4), "1d": pd.Timedelta(days=1)}
+
+
+def drop_unfinished(df, iv):
+    """Usuwa świecę, która jeszcze się nie zamknęła (jej wolumen i zamknięcie są niepełne)."""
+    if df.empty:
+        return df
+    t = df.index[-1]
+    t = t.tz_convert("UTC") if t.tzinfo else t.tz_localize("UTC")
+    return df.iloc[:-1] if t + DUR[iv] > pd.Timestamp.now(tz="UTC") else df
+
 def fetch(symbols, iv):
     import yfinance as yf
     yiv, period, rule = IV[iv]
@@ -124,6 +149,7 @@ def fetch(symbols, iv):
             if rule:
                 df = df.resample(rule).agg({"Open": "first", "High": "max", "Low": "min",
                                             "Close": "last", "Volume": "sum"}).dropna(subset=["Close"])
+            df = drop_unfinished(df, iv)
             if len(df) >= 60:
                 out[s] = df
         except Exception as e:  # brak danych dla symbolu
