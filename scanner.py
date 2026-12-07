@@ -209,6 +209,8 @@ def main():
         if telegram_chat(os.environ["TELEGRAM_TOKEN"]):
             send(f"✅ Skaner podłączony. Będę tu wysyłać okazje od {MIN_SCORE} pkt na interwałach: {', '.join(NAMES_IV[i] for i in INTERVALS)}.")
             state["_welcome"] = "1"
+        else:
+            print("! Telegram: nie znam jeszcze czatu - otwórz swojego bota i kliknij Start")
     for score, s, iv, r in hits:
         print(f"OKAZJA {s} {iv} {score} pkt: {'; '.join(r['sig'])}")
     if hits:
