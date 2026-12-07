@@ -85,37 +85,37 @@ def analyze(df):
         arrow, word = ("🟢", "w górę") if up else ("🔴", "w dół")
         if has_vol:
             if vr >= 1.5:
-                sig.append(f"{arrow} wybicie {word} z 20 świec, potwierdzone wolumenem ×{vr:.1f}"); score += 5
+                sig.append(f"{arrow} wybicie {word} + wolumen ×{pl(vr, 1)}"); score += 5
                 vol_used = True
             else:
-                sig.append(f"{arrow} wybicie {word} bez wolumenu (×{vr:.1f}) - słabe"); score += 1
+                sig.append(f"⚪ wybicie {word}, słaby wolumen ×{pl(vr, 1)}"); score += 1
         else:
             body = abs(last - df["Open"].iloc[-1])
             if a and body >= a:
-                sig.append(f"{arrow} wybicie {word} z 20 świec, silna świeca (brak danych o wolumenie)"); score += 3
+                sig.append(f"{arrow} wybicie {word}, silna świeca"); score += 3
             else:
-                sig.append(f"{arrow} wybicie {word}, słaba świeca (brak danych o wolumenie)"); score += 1
+                sig.append(f"⚪ wybicie {word}, słaba świeca"); score += 1
 
     move = abs(last - prev)
     if a and move > 2 * a:
         big = move > 3 * a
-        sig.append(f"{'🟢' if chg > 0 else '🔴'} {'bardzo duży' if big else 'duży'} ruch ({move / a:.1f}× ATR)")
+        sig.append(f"{'🟢' if chg > 0 else '🔴'} {'bardzo duży' if big else 'duży'} ruch, {pl(move / a, 1)}× norma")
         score += 3 if big else 2
 
     if has_vol and not vol_used and vr > 2:
-        sig.append(f"📊 wolumen ×{vr:.1f}"); score += 2
+        sig.append(f"📊 wolumen ×{pl(vr, 1)} średniej"); score += 2
 
     r = rsi(c).iloc[-1]
     if r < 30:
-        sig.append(f"🟢 RSI {r:.0f} - wyprzedanie"); score += 2
+        sig.append(f"🟢 RSI {r:.0f}, wyprzedanie"); score += 2
     elif r > 70:
-        sig.append(f"🔴 RSI {r:.0f} - wykupienie"); score += 2
+        sig.append(f"🔴 RSI {r:.0f}, wykupienie"); score += 2
 
     e20, e50 = c.ewm(span=20, adjust=False).mean(), c.ewm(span=50, adjust=False).mean()
     diff = np.sign(e20 - e50)
     for i in range(1, 4):
         if diff.iloc[-i] != diff.iloc[-i - 1] and diff.iloc[-i - 1] != 0:
-            sig.append("🟢 EMA 20 przecięła EMA 50 w górę" if diff.iloc[-i] > 0 else "🔴 EMA 20 przecięła EMA 50 w dół")
+            sig.append("🟢 trend w górę, EMA 20 nad 50" if diff.iloc[-i] > 0 else "🔴 trend w dół, EMA 20 pod 50")
             score += 2
             break
 
@@ -123,7 +123,7 @@ def analyze(df):
         m, s = c.rolling(20).mean(), c.rolling(20).std(ddof=0)
         bw = (4 * s / m).iloc[-100:]
         if bw.iloc[-1] <= bw.min() * 1.0001:
-            sig.append("⚪ ściśnięcie Bollingera (możliwy silny ruch)"); score += 1
+            sig.append("⚪ cisza przed ruchem (ściśnięcie)"); score += 1
 
     return {"price": float(last), "chg": float(chg), "rsi": float(r), "score": score, "sig": sig,
             "bar": str(df.index[-1])}
@@ -231,8 +231,13 @@ def send_photo(png, caption):
     return True
 
 
+def pl(x, n=2):
+    """Liczba po polsku: przecinek dziesiętny, spacja tysięcy."""
+    return f"{x:,.{n}f}".replace(",", " ").replace(".", ",")
+
+
 def fmt_price(p):
-    return f"{p:,.2f}".replace(",", " ") if p >= 100 else f"{p:.5g}"
+    return pl(p, 2) if p >= 100 else f"{p:.5g}".replace(".", ",")
 
 
 def main():
@@ -278,16 +283,19 @@ def main():
     for i, (score, s, iv, r) in enumerate(hits[:10]):
         ctx = context.gather(s, names[s])
         why = context.ai_explain(s, names[s], iv, r, ctx) if i < ai_max else None
-        head = (f"{prefix}📈 <b>{html.escape(names[s])}</b> ({html.escape(s)}) - {NAMES_IV[iv]}\n"
-                f"Cena {fmt_price(r['price'])}, zmiana {r['chg']:+.2f}%, siła {score} pkt\n"
-                + "\n".join("• " + html.escape(x) for x in r["sig"]))
-        body = ""
+        head = (f"{prefix}📈 <b>{html.escape(names[s])}</b> | {NAMES_IV[iv]}\n\n"
+                f"Cena: {fmt_price(r['price'])}\n"
+                f"Zmiana: {'+' if r['chg'] >= 0 else ''}{pl(r['chg'])}%\n"
+                f"Siła: {score} pkt\n\n"
+                "<b>Sygnały</b>\n" + "\n".join(html.escape(x) for x in r["sig"]))
+        parts = []
         if why:
-            body += "🔎 <b>Skąd ten ruch (AI):</b>\n" + html.escape(why) + "\n\n"
+            parts.append(why)
         extra = context.format_context(ctx, max_news=1 if why else 3)
         if extra:
-            body += "<b>Kontekst:</b>\n" + extra + "\n\n"
-        body += "To sygnał do sprawdzenia, nie rekomendacja."
+            parts.append("<b>Kontekst</b>\n" + extra)
+        parts.append("<i>To sygnał, nie rekomendacja.</i>")
+        body = "\n\n".join(parts)
         photo_ok = False
         try:
             png = chart.render(r["df"], f"{names[s]} ({s}) - {NAMES_IV[iv]}")

@@ -161,14 +161,47 @@ def gather(sym, name):
 SYSTEM = (
     "Jesteś analitykiem rynków. Wyjaśniasz po polsku, skąd wziął się konkretny ruch ceny. "
     "Opieraj się wyłącznie na źródłach: dostarczonych nagłówkach, kalendarzu i wynikach wyszukiwania. "
-    "Jeśli nie ma jednoznacznej przyczyny, napisz to wprost i nie zgaduj. "
-    "Format odpowiedzi (zwykły tekst, bez markdown, maks. 600 znaków):\n"
-    "Przyczyna: 1-2 zdania.\n"
-    "Pewność: wysoka, średnia albo niska, z krótkim uzasadnieniem.\n"
-    "Na co uważać: 1 zdanie (np. nadchodzące dane, sprzeczne sygnały).\n"
-    "Źródła: 1-3 linki, z których faktycznie korzystasz.\n"
-    "Nie dawaj rekomendacji kupna ani sprzedaży."
+    "Jeśli nie ma jednoznacznej przyczyny, napisz to wprost i nie zgaduj. Nie dawaj rekomendacji kupna ani sprzedaży.\n\n"
+    "Pisz do bólu czytelnie: krótkie punkty, maks. 12 słów każdy, bez zdań złożonych. "
+    "Nie używaj myślników pauzy ani półpauzy, tylko zwykły łącznik '-'. "
+    "Po dwukropku pisz małą literą, chyba że to nazwa własna. Bez markdown, bez emotek.\n\n"
+    "Odpowiedz DOKŁADNIE w tym formacie (nagłówki wielkimi literami, punkty zaczynaj od '- '):\n"
+    "PRZYCZYNA\n- punkt\n- punkt (maks. 3)\n"
+    "PEWNOŚĆ\n- wysoka, średnia albo niska, i krótko dlaczego\n"
+    "UWAŻAJ NA\n- punkt (maks. 2)\n"
+    "ŹRÓDŁA\n- nazwa serwisu | pełny URL (maks. 3, tylko te, z których korzystasz)"
 )
+
+HEAD = {"PRZYCZYNA": "🔎 <b>Skąd ten ruch</b>", "PEWNOŚĆ": "🎯 <b>Pewność</b>",
+        "UWAŻAJ NA": "⚠️ <b>Uważaj na</b>", "ŹRÓDŁA": "🔗 <b>Źródła</b>"}
+
+
+def to_html(text):
+    """Zamienia odpowiedź AI w czytelny HTML dla Telegrama."""
+    text = text.replace("\u2014", "-").replace("\u2013", "-")
+    out, sec, links = [], None, []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        key = line.rstrip(":").upper()
+        if key in HEAD:
+            if sec == "ŹRÓDŁA" and links:
+                out.append(" · ".join(links))
+            sec = key
+            out.append(("\n" if out else "") + HEAD[key])
+            continue
+        item = line.lstrip("-•* ").strip()
+        if sec == "ŹRÓDŁA":
+            name, _, url = item.partition("|")
+            url = url.strip() or (name.strip() if name.strip().startswith("http") else "")
+            if url.startswith("https://"):
+                links.append(f'<a href="{html.escape(url, quote=True)}">{html.escape(name.strip() if url != name.strip() else "link")}</a>')
+            continue
+        out.append("• " + html.escape(item))
+    if sec == "ŹRÓDŁA" and links:
+        out.append(" · ".join(links))
+    return "\n".join(out)
 
 
 def ai_explain(sym, name, iv, res, ctx):
@@ -189,7 +222,7 @@ def ai_explain(sym, name, iv, res, ctx):
     )
     if ctx["earnings"]:
         prompt += f"Wyniki spółki: {ctx['earnings']:%Y-%m-%d}\n"
-    prompt += "\nSprawdź w wyszukiwarce, co w ostatnich godzinach mogło wywołać ten ruch, i odpowiedz w ustalonym formacie."
+    prompt += "\nSprawdź w wyszukiwarce, co w ostatnich godzinach mogło wywołać ten ruch. Odpowiedz tylko w ustalonym formacie, bez wstępu."
 
     kwargs = dict(
         model=model, max_tokens=4000, system=SYSTEM,
@@ -209,24 +242,29 @@ def ai_explain(sym, name, iv, res, ctx):
         if r.stop_reason == "refusal":
             return None
         text = "".join(b.text for b in r.content if b.type == "text").strip()
-        return text or None
+        return to_html(text) if text else None
     except anthropic.APIError as e:
         print(f"! AI {sym}: {e}")
         return None
 
 
 def format_context(ctx, max_news=3):
-    """Kontekst jako HTML dla Telegrama (tytuły newsów jako linki)."""
+    """Kontekst jako HTML dla Telegrama: krótkie linie, tytuły newsów jako linki."""
     esc = html.escape
     lines = []
+    today = NOW.astimezone(PL).date()
     for e in ctx["macro"][:3]:
+        t = e["time"].astimezone(PL)
+        day = "dziś" if t.date() == today else ("jutro" if (t.date() - today).days == 1 else f"{t:%d.%m}")
         when = "było" if e["time"] <= NOW else "będzie"
         act = f", wynik {esc(str(e['actual']))}" if e.get("actual") else ""
-        lines.append(f"🗓 {e['time'].astimezone(PL):%d.%m %H:%M} ({when}): {esc(e['country'])} {esc(e['title'])} "
-                     f"[{'ważne' if e['impact'] == 'High' else 'średnie'}]{act}")
+        lines.append(f"🗓 {day} {t:%H:%M} ({when}): {esc(e['country'])} {esc(e['title'])}, "
+                     f"{'ważne' if e['impact'] == 'High' else 'średnie'}{act}")
     if ctx["earnings"]:
-        lines.append(f"🗓 Wyniki kwartalne spółki: {ctx['earnings']:%d.%m}")
+        lines.append(f"🗓 wyniki kwartalne spółki: {ctx['earnings']:%d.%m}")
     for n in ctx["news"][:max_news]:
-        title = re.sub(r"\s+-\s+[^-]+$", "", n["title"]) if n["source"] and n["title"].endswith(n["source"]) else n["title"]
-        lines.append(f'📰 <a href="{esc(n["url"], quote=True)}">{esc(title)}</a> ({esc(n["source"])})')
+        title = n["title"]
+        if n["source"] and title.endswith(" - " + n["source"]):
+            title = title[: -len(n["source"]) - 3]
+        lines.append(f'📰 <a href="{esc(n["url"], quote=True)}">{esc(title)}</a>, {esc(n["source"])}')
     return "\n".join(lines)
