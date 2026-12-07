@@ -1,0 +1,33 @@
+# Symbol z Yahoo Finance;nazwa. Linie z # są pomijane.
+# Indeksy
+^GSPC;S&P 500
+^NDX;Nasdaq 100
+^DJI;Dow Jones
+^GDAXI;DAX
+^FTSE;FTSE 100
+^N225;Nikkei 225
+WIG20.WA;WIG20
+# Surowce (kontrakty terminowe)
+GC=F;Złoto
+SI=F;Srebro
+CL=F;Ropa WTI
+BZ=F;Ropa Brent
+NG=F;Gaz ziemny
+# Waluty
+EURUSD=X;EUR/USD
+GBPUSD=X;GBP/USD
+USDJPY=X;USD/JPY
+EURPLN=X;EUR/PLN
+USDPLN=X;USD/PLN
+# Krypto
+BTC-USD;Bitcoin
+ETH-USD;Ethereum
+SOL-USD;Solana
+XRP-USD;XRP
+# Akcje
+NVDA;Nvidia
+AAPL;Apple
+MSFT;Microsoft
+TSLA;Tesla
+AMZN;Amazon
+META;Meta
