@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 import requests
 
+import chart
 import context
 
 ROOT = Path(__file__).parent
@@ -215,6 +216,21 @@ def send(text):
     r.raise_for_status()
 
 
+def send_photo(png, caption):
+    """Wykres jako zdjęcie (tylko Telegram; inne kanały pomijają obrazek)."""
+    if CHANNEL != "telegram" or not os.getenv("TELEGRAM_TOKEN"):
+        return False
+    tok = os.environ["TELEGRAM_TOKEN"]
+    chat = telegram_chat(tok)
+    if not chat:
+        return False
+    r = requests.post(f"https://api.telegram.org/bot{tok}/sendPhoto",
+                      data={"chat_id": chat, "caption": caption[:1000], "parse_mode": "HTML"},
+                      files={"photo": ("wykres.png", png, "image/png")}, timeout=30)
+    r.raise_for_status()
+    return True
+
+
 def fmt_price(p):
     return f"{p:,.2f}".replace(",", " ") if p >= 100 else f"{p:.5g}"
 
@@ -231,6 +247,7 @@ def main():
         print(f"{iv}: pobrano {len(data)}/{len(wl)} instrumentów" + (f", brak: {', '.join(missing)}" if missing else ""))
         for s, df in data.items():
             res = analyze(df)
+            res["df"] = df
             print(f"  {s:10} {iv:3} {res['score']} pkt  {'; '.join(res['sig'])}")
             key = f"{s}|{iv}"
             if res["score"] >= MIN_SCORE and state.get(key) != res["bar"]:
@@ -247,28 +264,37 @@ def main():
     for score, s, iv, r in hits:
         print(f"OKAZJA {s} {iv} {score} pkt: {'; '.join(r['sig'])}")
 
-    out = send
+    prefix = ""
+    out, out_photo = send, send_photo
     if os.getenv("TEST_CONTEXT") == "true":          # test: kontekst dla 2 najmocniejszych, bez wysyłania
         hits = sorted(all_res, key=lambda x: -x[0])[:2]
         out = lambda text: print("----- WIADOMOŚĆ -----\n" + text)
+        out_photo = lambda png, cap: (Path("/tmp/wykres.png").write_bytes(png), print("[wykres]", cap))[0] and False
     if os.getenv("TEST_SEND") == "true":             # test: wyślij 1 najmocniejszy jako TEST
         hits = sorted(all_res, key=lambda x: -x[0])[:1]
-        out = lambda text: send("🧪 <b>TEST - przykładowa wiadomość, nie prawdziwy alert</b>\n\n" + text)
+        prefix = "🧪 <b>TEST - przykładowa wiadomość, nie prawdziwy alert</b>\n\n"
 
     ai_max = int(os.getenv("AI_MAX", "3"))
     for i, (score, s, iv, r) in enumerate(hits[:10]):
         ctx = context.gather(s, names[s])
         why = context.ai_explain(s, names[s], iv, r, ctx) if i < ai_max else None
-        msg = (f"📈 <b>{html.escape(names[s])}</b> ({html.escape(s)}) - {NAMES_IV[iv]}\n"
-               f"Cena {fmt_price(r['price'])}, zmiana {r['chg']:+.2f}%, siła {score} pkt\n"
-               + "\n".join("• " + x for x in r["sig"]))
+        head = (f"{prefix}📈 <b>{html.escape(names[s])}</b> ({html.escape(s)}) - {NAMES_IV[iv]}\n"
+                f"Cena {fmt_price(r['price'])}, zmiana {r['chg']:+.2f}%, siła {score} pkt\n"
+                + "\n".join("• " + html.escape(x) for x in r["sig"]))
+        body = ""
         if why:
-            msg += "\n\n🔎 <b>Skąd ten ruch (AI):</b>\n" + html.escape(why)
+            body += "🔎 <b>Skąd ten ruch (AI):</b>\n" + html.escape(why) + "\n\n"
         extra = context.format_context(ctx, max_news=1 if why else 3)
         if extra:
-            msg += "\n\n<b>Kontekst:</b>\n" + extra
-        msg += "\n\nTo sygnał do sprawdzenia, nie rekomendacja."
-        out(msg[:4000])
+            body += "<b>Kontekst:</b>\n" + extra + "\n\n"
+        body += "To sygnał do sprawdzenia, nie rekomendacja."
+        photo_ok = False
+        try:
+            png = chart.render(r["df"], f"{names[s]} ({s}) - {NAMES_IV[iv]}")
+            photo_ok = out_photo(png, head)
+        except Exception as e:
+            print(f"! wykres {s}: {e}")
+        out(((prefix + body) if photo_ok else (head + "\n\n" + body))[:4000])
     STATE.write_text(json.dumps(state, indent=1, sort_keys=True))
 
 
