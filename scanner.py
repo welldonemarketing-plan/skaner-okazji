@@ -171,9 +171,11 @@ def main():
     hits = []
     for iv in INTERVALS:
         data = fetch([s for s, _ in wl], iv)
-        print(f"{iv}: pobrano {len(data)}/{len(wl)} instrumentów")
+        missing = [s for s, _ in wl if s not in data]
+        print(f"{iv}: pobrano {len(data)}/{len(wl)} instrumentów" + (f", brak: {', '.join(missing)}" if missing else ""))
         for s, df in data.items():
             res = analyze(df)
+            print(f"  {s:10} {iv:3} {res['score']} pkt  {'; '.join(res['sig'])}")
             key = f"{s}|{iv}"
             if res["score"] >= MIN_SCORE and state.get(key) != res["bar"]:
                 state[key] = res["bar"]
