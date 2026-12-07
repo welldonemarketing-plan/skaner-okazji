@@ -4,7 +4,9 @@ Pobiera notowania z Yahoo Finance (bez klucza), liczy sygnały i wysyła
 nowe okazje na wybrany kanał (Telegram, WhatsApp przez CallMeBot/TextMeBot, e-mail).
 Konfiguracja przez zmienne środowiskowe (w GitHubie: Settings > Secrets and variables > Actions).
 """
+import html
 import json
+import re
 import os
 import smtplib
 import sys
@@ -178,6 +180,8 @@ def telegram_chat(tok):
 
 # ---------- powiadomienia ----------
 def send(text):
+    if CHANNEL != "telegram":
+        text = re.sub(r"<[^>]+>", "", html.unescape(text)) if "<" in text else text
     if CHANNEL == "telegram":
         tok = os.getenv("TELEGRAM_TOKEN")
         if not tok:
@@ -186,7 +190,7 @@ def send(text):
         if not chat:
             print("! Nie znam jeszcze czatu - napisz /start do swojego bota"); return
         r = requests.post(f"https://api.telegram.org/bot{tok}/sendMessage",
-                          data={"chat_id": chat, "text": text, "disable_web_page_preview": "true"}, timeout=20)
+                          data={"chat_id": chat, "text": text, "parse_mode": "HTML", "disable_web_page_preview": "true"}, timeout=20)
     elif CHANNEL == "callmebot":
         r = requests.get("https://api.callmebot.com/whatsapp.php",
                          params={"phone": os.environ["WHATSAPP_PHONE"], "text": text,
@@ -252,14 +256,14 @@ def main():
     for i, (score, s, iv, r) in enumerate(hits[:10]):
         ctx = context.gather(s, names[s])
         why = context.ai_explain(s, names[s], iv, r, ctx) if i < ai_max else None
-        msg = (f"📈 {names[s]} ({s}) - {NAMES_IV[iv]}\n"
+        msg = (f"📈 <b>{html.escape(names[s])}</b> ({html.escape(s)}) - {NAMES_IV[iv]}\n"
                f"Cena {fmt_price(r['price'])}, zmiana {r['chg']:+.2f}%, siła {score} pkt\n"
                + "\n".join("• " + x for x in r["sig"]))
         if why:
-            msg += "\n\n🔎 Skąd ten ruch (AI):\n" + why
+            msg += "\n\n🔎 <b>Skąd ten ruch (AI):</b>\n" + html.escape(why)
         extra = context.format_context(ctx, max_news=1 if why else 3)
         if extra:
-            msg += "\n\nKontekst:\n" + extra
+            msg += "\n\n<b>Kontekst:</b>\n" + extra
         msg += "\n\nTo sygnał do sprawdzenia, nie rekomendacja."
         out(msg[:4000])
     STATE.write_text(json.dumps(state, indent=1, sort_keys=True))

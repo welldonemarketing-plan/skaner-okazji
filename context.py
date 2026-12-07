@@ -216,14 +216,17 @@ def ai_explain(sym, name, iv, res, ctx):
 
 
 def format_context(ctx, max_news=3):
+    """Kontekst jako HTML dla Telegrama (tytuły newsów jako linki)."""
+    esc = html.escape
     lines = []
     for e in ctx["macro"][:3]:
         when = "było" if e["time"] <= NOW else "będzie"
-        act = f", wynik {e['actual']}" if e.get("actual") else ""
-        lines.append(f"🗓 {e['time'].astimezone(PL):%d.%m %H:%M} ({when}): {e['country']} {e['title']} "
-                     f"[{ 'ważne' if e['impact'] == 'High' else 'średnie' }]{act}")
+        act = f", wynik {esc(str(e['actual']))}" if e.get("actual") else ""
+        lines.append(f"🗓 {e['time'].astimezone(PL):%d.%m %H:%M} ({when}): {esc(e['country'])} {esc(e['title'])} "
+                     f"[{'ważne' if e['impact'] == 'High' else 'średnie'}]{act}")
     if ctx["earnings"]:
         lines.append(f"🗓 Wyniki kwartalne spółki: {ctx['earnings']:%d.%m}")
     for n in ctx["news"][:max_news]:
-        lines.append(f"📰 {n['title']} ({n['source']})\n{n['url']}")
+        title = re.sub(r"\s+-\s+[^-]+$", "", n["title"]) if n["source"] and n["title"].endswith(n["source"]) else n["title"]
+        lines.append(f'📰 <a href="{esc(n["url"], quote=True)}">{esc(title)}</a> ({esc(n["source"])})')
     return "\n".join(lines)
