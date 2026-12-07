@@ -17,6 +17,7 @@ import requests
 
 ROOT = Path(__file__).parent
 STATE = ROOT / "state.json"
+STATE_DATA = {}
 
 INTERVALS = [s.strip() for s in os.getenv("INTERVALS", "1h,1d").split(",") if s.strip()]
 MIN_SCORE = int(os.getenv("MIN_SCORE", "5"))
@@ -130,10 +131,32 @@ def fetch(symbols, iv):
     return out
 
 
+def telegram_chat(tok):
+    """ID czatu z sekretu, ze state.json albo z ostatniej wiadomości do bota (/start)."""
+    chat = os.getenv("TELEGRAM_CHAT_ID") or STATE_DATA.get("_telegram_chat")
+    if chat:
+        return chat
+    try:
+        upd = requests.get(f"https://api.telegram.org/bot{tok}/getUpdates", timeout=20).json().get("result", [])
+        for u in reversed(upd):
+            m = u.get("message") or {}
+            if m.get("chat", {}).get("id"):
+                STATE_DATA["_telegram_chat"] = str(m["chat"]["id"])
+                return STATE_DATA["_telegram_chat"]
+    except Exception as e:
+        print(f"! Telegram getUpdates: {e}")
+    return None
+
+
 # ---------- powiadomienia ----------
 def send(text):
     if CHANNEL == "telegram":
-        tok, chat = os.environ["TELEGRAM_TOKEN"], os.environ["TELEGRAM_CHAT_ID"]
+        tok = os.getenv("TELEGRAM_TOKEN")
+        if not tok:
+            print("! Brak sekretu TELEGRAM_TOKEN - powiadomienie pominięte"); return
+        chat = telegram_chat(tok)
+        if not chat:
+            print("! Nie znam jeszcze czatu - napisz /start do swojego bota"); return
         r = requests.post(f"https://api.telegram.org/bot{tok}/sendMessage",
                           data={"chat_id": chat, "text": text, "disable_web_page_preview": "true"}, timeout=20)
     elif CHANNEL == "callmebot":
@@ -167,7 +190,8 @@ def fmt_price(p):
 def main():
     wl = load_watchlist()
     names = dict(wl)
-    state = json.loads(STATE.read_text()) if STATE.exists() else {}
+    state = STATE_DATA
+    state.update(json.loads(STATE.read_text()) if STATE.exists() else {})
     hits = []
     for iv in INTERVALS:
         data = fetch([s for s, _ in wl], iv)
@@ -181,6 +205,10 @@ def main():
                 state[key] = res["bar"]
                 hits.append((res["score"], s, iv, res))
     hits.sort(key=lambda x: -x[0])
+    if CHANNEL == "telegram" and os.getenv("TELEGRAM_TOKEN") and not state.get("_welcome"):
+        if telegram_chat(os.environ["TELEGRAM_TOKEN"]):
+            send(f"✅ Skaner podłączony. Będę tu wysyłać okazje od {MIN_SCORE} pkt na interwałach: {', '.join(NAMES_IV[i] for i in INTERVALS)}.")
+            state["_welcome"] = "1"
     for score, s, iv, r in hits:
         print(f"OKAZJA {s} {iv} {score} pkt: {'; '.join(r['sig'])}")
     if hits:

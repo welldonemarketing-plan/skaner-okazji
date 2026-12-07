@@ -10,12 +10,12 @@ Co 30 minut GitHub sprawdza ok. 27 instrumentów (indeksy z DAX i WIG20, surowce
 
 ## Ustawienia (Settings > Secrets and variables > Actions)
 Zmienne (zakładka Variables):
-- `CHANNEL`: `telegram`, `callmebot`, `textmebot`, `email` lub `none`
+- `CHANNEL` (domyślnie telegram): `telegram`, `callmebot`, `textmebot`, `email` lub `none`
 - `INTERVALS`: np. `1h,1d`
 - `MIN_SCORE`: np. `5`
 
 Sekrety (zakładka Secrets), zależnie od kanału:
-- Telegram: `TELEGRAM_TOKEN`, `TELEGRAM_CHAT_ID`
+- Telegram: `TELEGRAM_TOKEN` (ID czatu skaner wykryje sam po wysłaniu /start do bota; opcjonalnie `TELEGRAM_CHAT_ID`)
 - WhatsApp (CallMeBot): `WHATSAPP_PHONE` (np. +48600100200), `CALLMEBOT_APIKEY`
 - WhatsApp (TextMeBot): `WHATSAPP_PHONE`, `TEXTMEBOT_APIKEY`
 - E-mail (Gmail): `SMTP_USER`, `SMTP_PASSWORD` (hasło aplikacji), `EMAIL_TO`

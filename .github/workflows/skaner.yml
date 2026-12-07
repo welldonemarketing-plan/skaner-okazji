@@ -25,7 +25,7 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Skanuj
         env:
-          CHANNEL: ${{ vars.CHANNEL || 'none' }}
+          CHANNEL: ${{ vars.CHANNEL || 'telegram' }}
           INTERVALS: ${{ vars.INTERVALS || '1h,1d' }}
           MIN_SCORE: ${{ vars.MIN_SCORE || '5' }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
