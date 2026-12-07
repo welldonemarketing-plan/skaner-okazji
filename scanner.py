@@ -15,6 +15,8 @@ import numpy as np
 import pandas as pd
 import requests
 
+import context
+
 ROOT = Path(__file__).parent
 STATE = ROOT / "state.json"
 STATE_DATA = {}
@@ -218,7 +220,7 @@ def main():
     names = dict(wl)
     state = STATE_DATA
     state.update(json.loads(STATE.read_text()) if STATE.exists() else {})
-    hits = []
+    hits, all_res = [], []
     for iv in INTERVALS:
         data = fetch([s for s, _ in wl], iv)
         missing = [s for s, _ in wl if s not in data]
@@ -230,6 +232,7 @@ def main():
             if res["score"] >= MIN_SCORE and state.get(key) != res["bar"]:
                 state[key] = res["bar"]
                 hits.append((res["score"], s, iv, res))
+            all_res.append((res["score"], s, iv, res))
     hits.sort(key=lambda x: -x[0])
     if CHANNEL == "telegram" and os.getenv("TELEGRAM_TOKEN") and not state.get("_welcome"):
         if telegram_chat(os.environ["TELEGRAM_TOKEN"]):
@@ -239,14 +242,26 @@ def main():
             print("! Telegram: nie znam jeszcze czatu - otwórz swojego bota i kliknij Start")
     for score, s, iv, r in hits:
         print(f"OKAZJA {s} {iv} {score} pkt: {'; '.join(r['sig'])}")
-    if hits:
-        parts = [f"📈 Skaner: {len(hits)} {'nowa okazja' if len(hits) == 1 else 'nowe okazje'}"]
-        for score, s, iv, r in hits[:15]:
-            parts.append(f"\n{names[s]} ({s}) - {NAMES_IV[iv]}\n"
-                         f"Cena {fmt_price(r['price'])}, zmiana {r['chg']:+.2f}%, siła {score} pkt\n"
-                         + "\n".join("• " + x for x in r["sig"]))
-        parts.append("\nTo sygnał do sprawdzenia, nie rekomendacja.")
-        send("\n".join(parts))
+
+    out = send
+    if os.getenv("TEST_CONTEXT") == "true":          # test: kontekst dla 2 najmocniejszych, bez wysyłania
+        hits = sorted(all_res, key=lambda x: -x[0])[:2]
+        out = lambda text: print("----- WIADOMOŚĆ -----\n" + text)
+
+    ai_max = int(os.getenv("AI_MAX", "3"))
+    for i, (score, s, iv, r) in enumerate(hits[:10]):
+        ctx = context.gather(s, names[s])
+        why = context.ai_explain(s, names[s], iv, r, ctx) if i < ai_max else None
+        msg = (f"📈 {names[s]} ({s}) - {NAMES_IV[iv]}\n"
+               f"Cena {fmt_price(r['price'])}, zmiana {r['chg']:+.2f}%, siła {score} pkt\n"
+               + "\n".join("• " + x for x in r["sig"]))
+        if why:
+            msg += "\n\n🔎 Skąd ten ruch (AI):\n" + why
+        extra = context.format_context(ctx, max_news=1 if why else 3)
+        if extra:
+            msg += "\n\nKontekst:\n" + extra
+        msg += "\n\nTo sygnał do sprawdzenia, nie rekomendacja."
+        out(msg[:4000])
     STATE.write_text(json.dumps(state, indent=1, sort_keys=True))
 
 

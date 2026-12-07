@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "*/30 * * * *"   # co 30 minut (czas UTC)
   workflow_dispatch:          # przycisk "Run workflow" do ręcznego uruchomienia
+    inputs:
+      test_context:
+        description: "Test: pokaż kontekst 2 najmocniejszych instrumentów w logach, bez wysyłania"
+        type: boolean
+        default: false
 
 permissions:
   contents: write             # zapis state.json, żeby nie dublować powiadomień
@@ -28,6 +33,10 @@ jobs:
           CHANNEL: ${{ vars.CHANNEL || 'telegram' }}
           INTERVALS: ${{ vars.INTERVALS || '1h,1d' }}
           MIN_SCORE: ${{ vars.MIN_SCORE || '5' }}
+          AI_MODEL: ${{ vars.AI_MODEL || 'claude-opus-5-5' }}
+          AI_MAX: ${{ vars.AI_MAX || '3' }}
+          TEST_CONTEXT: ${{ inputs.test_context }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           WHATSAPP_PHONE: ${{ secrets.WHATSAPP_PHONE }}

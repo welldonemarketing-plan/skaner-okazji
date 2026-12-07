@@ -2,3 +2,4 @@ yfinance>=1.0
 pandas
 numpy
 requests
+anthropic

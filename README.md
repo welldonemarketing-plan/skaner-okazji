@@ -8,6 +8,15 @@ Co 30 minut GitHub sprawdza ok. 27 instrumentów (indeksy z DAX i WIG20, surowce
 - Powiadomienie tylko, gdy siła sygnału ≥ `MIN_SCORE` (domyślnie 5) i tylko raz na świecę.
 - Sygnały i punkty: wybicie z 20 świec (3), duży ruch > 2× ATR (2, > 3× ATR: 3), wolumen > 2× średnia (2), RSI < 30 lub > 70 (2), przecięcie EMA 20/50 (2), ściśnięcie Bollingera (1).
 
+## Skąd ten ruch
+Do każdego alertu skaner dołącza kontekst:
+- wydarzenia z kalendarza makro ±24 h dla walut powiązanych z instrumentem (ForexFactory, czas polski),
+- termin wyników kwartalnych spółki, jeśli wypada ±3 dni,
+- najnowsze nagłówki z Yahoo Finance i Google News (48 h) z linkami,
+- opcjonalnie interpretację AI (Claude z wyszukiwarką): przyczyna, pewność, na co uważać, źródła. Wymaga sekretu `ANTHROPIC_API_KEY`. Model ustawia zmienna `AI_MODEL` (domyślnie `claude-opus-5-5`, tańszy `claude-haiku-5-5`, `none` wyłącza), a `AI_MAX` limituje liczbę analiz AI na jedno uruchomienie (domyślnie 3).
+
+Test bez wysyłania: Actions > Skaner okazji > Run workflow > zaznacz „Test”.
+
 ## Ustawienia (Settings > Secrets and variables > Actions)
 Zmienne (zakładka Variables):
 - `CHANNEL` (domyślnie telegram): `telegram`, `callmebot`, `textmebot`, `email` lub `none`
