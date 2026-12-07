@@ -9,6 +9,10 @@ on:
         description: "Test: pokaż kontekst 2 najmocniejszych instrumentów w logach, bez wysyłania"
         type: boolean
         default: false
+      test_send:
+        description: "Test: wyślij 1 przykładową wiadomość (oznaczoną TEST) na wybrany kanał"
+        type: boolean
+        default: false
 
 permissions:
   contents: write             # zapis state.json, żeby nie dublować powiadomień
@@ -36,6 +40,7 @@ jobs:
           AI_MODEL: ${{ vars.AI_MODEL || 'claude-opus-5-5' }}
           AI_MAX: ${{ vars.AI_MAX || '3' }}
           TEST_CONTEXT: ${{ inputs.test_context }}
+          TEST_SEND: ${{ inputs.test_send }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}

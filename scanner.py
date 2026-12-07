@@ -251,6 +251,9 @@ def main():
     if os.getenv("TEST_CONTEXT") == "true":          # test: kontekst dla 2 najmocniejszych, bez wysyłania
         hits = sorted(all_res, key=lambda x: -x[0])[:2]
         out = lambda text: print("----- WIADOMOŚĆ -----\n" + text)
+    if os.getenv("TEST_SEND") == "true":             # test: wyślij 1 najmocniejszy jako TEST
+        hits = sorted(all_res, key=lambda x: -x[0])[:1]
+        out = lambda text: send("🧪 <b>TEST - przykładowa wiadomość, nie prawdziwy alert</b>\n\n" + text)
 
     ai_max = int(os.getenv("AI_MAX", "3"))
     for i, (score, s, iv, r) in enumerate(hits[:10]):
